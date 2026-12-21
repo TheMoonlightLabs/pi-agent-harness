@@ -24,6 +24,7 @@ import json
 import os
 import py_compile
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -76,17 +77,31 @@ def check_secrets(files: List[Path]) -> List[Dict[str, Any]]:
     return findings
 
 
-def run_tests(repo_dir: Path, test_cmd: str) -> Dict[str, Any]:
+def run_tests(repo_dir: Path, test_cmd: Any) -> Dict[str, Any]:
     if not test_cmd:
         return {"skipped": True, "returncode": 0, "stdout": "", "stderr": ""}
-    proc = subprocess.run(
-        test_cmd,
-        shell=True,
-        cwd=str(repo_dir),
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    if isinstance(test_cmd, str):
+        try:
+            argv = shlex.split(test_cmd)
+        except ValueError as exc:
+            return {"skipped": False, "returncode": 2, "stdout": "", "stderr": f"Invalid test_cmd: {exc}"}
+    elif isinstance(test_cmd, list):
+        argv = [str(a) for a in test_cmd]
+    else:
+        return {"skipped": False, "returncode": 2, "stdout": "", "stderr": "test_cmd must be a string or list of args"}
+    if not argv:
+        return {"skipped": True, "returncode": 0, "stdout": "", "stderr": ""}
+    try:
+        proc = subprocess.run(
+            argv,
+            shell=False,
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except FileNotFoundError as exc:
+        return {"skipped": False, "returncode": 127, "stdout": "", "stderr": str(exc)}
     return {
         "skipped": False,
         "returncode": proc.returncode,

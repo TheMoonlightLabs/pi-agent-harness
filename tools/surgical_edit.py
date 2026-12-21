@@ -38,8 +38,8 @@ def apply_edits_to_text(
     applied: List[Dict[str, Any]] = []
 
     for idx, edit in enumerate(edits):
-        old_text = edit.get("old_text")
-        new_text = edit.get("new_text")
+        old_text = edit.get("old_text") if "old_text" in edit else edit.get("old")
+        new_text = edit.get("new_text") if "new_text" in edit else edit.get("new")
         replace_all = bool(edit.get("replace_all", False))
 
         if old_text is None or new_text is None:
@@ -113,8 +113,8 @@ def execute_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     else:
         edits = [
             {
-                "old_text": payload.get("old_text"),
-                "new_text": payload.get("new_text"),
+                "old_text": payload.get("old_text") if "old_text" in payload else payload.get("old"),
+                "new_text": payload.get("new_text") if "new_text" in payload else payload.get("new"),
                 "replace_all": payload.get("replace_all", False),
             }
         ]
@@ -152,15 +152,15 @@ def main() -> int:
     if len(sys.argv) > 1:
         parser = argparse.ArgumentParser(description="Pi-style surgical exact-match file editor.")
         parser.add_argument("path", help="Target file path")
-        parser.add_argument("--old", required=True, help="Exact text to replace")
-        parser.add_argument("--new", required=True, help="Replacement text")
+        parser.add_argument("--old", "--old-text", dest="old_text", required=True, help="Exact text to replace (JSON key: old_text or old)")
+        parser.add_argument("--new", "--new-text", dest="new_text", required=True, help="Replacement text (JSON key: new_text or new)")
         parser.add_argument("--replace-all", action="store_true", help="Replace all occurrences")
         parser.add_argument("--dry-run", action="store_true", help="Preview unified diff without writing")
         args = parser.parse_args()
         payload = {
             "path": args.path,
-            "old_text": args.old,
-            "new_text": args.new,
+            "old_text": args.old_text,
+            "new_text": args.new_text,
             "replace_all": args.replace_all,
             "dry_run": args.dry_run,
         }

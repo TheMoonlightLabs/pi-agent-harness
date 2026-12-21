@@ -97,12 +97,29 @@ def atomic_write(target: Path, content: str) -> None:
         raise
 
 
+def _ensure_within_root(target: Path, root: Path, path_str: str) -> Path:
+    root_resolved = root.resolve()
+    target_resolved = target.resolve()
+    try:
+        target_resolved.relative_to(root_resolved)
+    except ValueError:
+        raise SurgicalEditError(
+            f"Target path escapes workspace root ({root_resolved}): {path_str}"
+        )
+    return target_resolved
+
+
 def execute_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     path_str = payload.get("path")
     if not path_str:
         raise SurgicalEditError("Missing required field: 'path'")
 
-    target = Path(path_str)
+    root_str = payload.get("root") or os.getcwd()
+    root_path = Path(root_str)
+    raw_target = Path(path_str)
+    target = raw_target if raw_target.is_absolute() else (root_path / raw_target)
+    target = _ensure_within_root(target, root_path, path_str)
+
     if not target.exists():
         raise SurgicalEditError(f"Target file does not exist: {path_str}")
     if target.is_dir():
@@ -154,11 +171,13 @@ def main() -> int:
         parser.add_argument("path", help="Target file path")
         parser.add_argument("--old", "--old-text", dest="old_text", required=True, help="Exact text to replace (JSON key: old_text or old)")
         parser.add_argument("--new", "--new-text", dest="new_text", required=True, help="Replacement text (JSON key: new_text or new)")
+        parser.add_argument("--root", default=None, help="Workspace root containment directory (default: cwd)")
         parser.add_argument("--replace-all", action="store_true", help="Replace all occurrences")
         parser.add_argument("--dry-run", action="store_true", help="Preview unified diff without writing")
         args = parser.parse_args()
         payload = {
             "path": args.path,
+            "root": args.root,
             "old_text": args.old_text,
             "new_text": args.new_text,
             "replace_all": args.replace_all,

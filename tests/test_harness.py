@@ -18,7 +18,7 @@ class TestSurgicalEdit(unittest.TestCase):
             p = Path(tmp) / "app.py"
             p.write_text("x = 1\ny = 2\n", encoding="utf-8")
             res = surgical_edit.execute_payload(
-                {"path": str(p), "old_text": "y = 2", "new_text": "y = 42"}
+                {"path": str(p), "root": tmp, "old_text": "y = 2", "new_text": "y = 42"}
             )
             self.assertTrue(res["ok"])
             self.assertEqual(res["total_replacements"], 1)
@@ -32,7 +32,7 @@ class TestSurgicalEdit(unittest.TestCase):
             p.write_text("foo\nfoo\n", encoding="utf-8")
             with self.assertRaises(surgical_edit.SurgicalEditError):
                 surgical_edit.execute_payload(
-                    {"path": str(p), "old_text": "foo", "new_text": "bar"}
+                    {"path": str(p), "root": tmp, "old_text": "foo", "new_text": "bar"}
                 )
 
     def test_dry_run_does_not_mutate(self):
@@ -40,10 +40,19 @@ class TestSurgicalEdit(unittest.TestCase):
             p = Path(tmp) / "dry.txt"
             p.write_text("hello world\n", encoding="utf-8")
             res = surgical_edit.execute_payload(
-                {"path": str(p), "old_text": "world", "new_text": "pi", "dry_run": True}
+                {"path": str(p), "root": tmp, "old_text": "world", "new_text": "pi", "dry_run": True}
             )
             self.assertTrue(res["dry_run"])
             self.assertEqual(p.read_text(encoding="utf-8"), "hello world\n")
+
+    def test_root_containment_blocks_escape(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            secret = Path(outside) / "outside.txt"
+            secret.write_text("secret\n", encoding="utf-8")
+            with self.assertRaises(surgical_edit.SurgicalEditError):
+                surgical_edit.execute_payload(
+                    {"path": str(secret), "root": tmp, "old_text": "secret", "new_text": "pwned"}
+                )
 
 
 class TestDagCheck(unittest.TestCase):
